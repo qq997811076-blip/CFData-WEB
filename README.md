@@ -1,3 +1,3 @@
-## 致谢
+## 二次个性化勾写
 
-- TG 频道：[CF中转IP](https://t.me/CF_NAT)
+- 源作者：[PoemMisty](https://github.com/PoemMisty/CFData-WEB)
