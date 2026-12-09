@@ -16,7 +16,7 @@ func isTLSPort(port int) bool {
 	return port == 443 || port == 2053 || port == 2083 || port == 2087 || port == 2096 || port == 8443
 }
 
-func runWindowedSpeedTest(ctx context.Context, ip string, port int, customURL string) (float64, string) {
+func runWindowedSpeedTest(ctx context.Context, ip string, port int, customURL string, downloadCapBytes int64) (float64, string) {
 	scheme := "http"
 	if isTLSPort(port) {
 		scheme = "https"
@@ -48,6 +48,7 @@ func runWindowedSpeedTest(ctx context.Context, ip string, port int, customURL st
 	req.Host = parsedURL.Host
 	req.Header.Set("User-Agent", "Mozilla/5.0")
 	req.Header.Set("Accept-Encoding", "identity")
+	if downloadCapBytes > 0 { req.Header.Set("Range", fmt.Sprintf("bytes=0-%d", downloadCapBytes-1)) }
 
 	resp, err := client.Do(req)
 	if err != nil {
@@ -77,10 +78,12 @@ func runWindowedSpeedTest(ctx context.Context, ip string, port int, customURL st
 	}
 	chunks := make(chan readChunk, 16)
 	readerDone := make(chan struct{})
+	var speedReader io.Reader = resp.Body
+	if downloadCapBytes > 0 { speedReader = io.LimitReader(resp.Body, downloadCapBytes) }
 	safeGo("speed-reader", nil, func() {
 		defer close(readerDone)
 		for {
-			n, err := resp.Body.Read(buf)
+			n, err := speedReader.Read(buf)
 			select {
 			case chunks <- readChunk{n: n, err: err}:
 			case <-readerCtx.Done():
@@ -154,10 +157,10 @@ func formatSpeedHTTPFailure(statusCode int) string {
 	return "测速失败"
 }
 
-func runSpeedTest(ctx context.Context, session *appSession, ip string, port int, customURL string) {
+func runSpeedTest(ctx context.Context, session *appSession, ip string, port int, customURL string, downloadCapBytes int64) {
 	session.sendWSMessage("log", fmt.Sprintf("开始对 IP %s 端口 %d 进行测速...", ip, port))
 
-	speedMB, speedErr := runWindowedSpeedTest(ctx, ip, port, customURL)
+	speedMB, speedErr := runWindowedSpeedTest(ctx, ip, port, customURL, downloadCapBytes)
 	if speedErr != "" {
 		if ctx.Err() != nil {
 			return
@@ -181,7 +184,7 @@ func isSpeedRateLimited(speedErr string) bool {
 	return strings.Contains(speedErr, "速率限制")
 }
 
-func runOfficialSpeedTestsCore(ctx context.Context, results []TestResult, port int, limit int, speedMinMB float64, customURL string, maxWorkers int, onResult func(current, total, qualified int, result TestResult), onRateLimited func()) ([]TestResult, []TestResult) {
+func runOfficialSpeedTestsCore(ctx context.Context, results []TestResult, port int, limit int, speedMinMB float64, customURL string, maxWorkers int, downloadCapBytes int64, onResult func(current, total, qualified int, result TestResult), onRateLimited func()) ([]TestResult, []TestResult) {
 	capacity := len(results)
 	if limit > 0 && limit < capacity {
 		capacity = limit
@@ -209,7 +212,7 @@ func runOfficialSpeedTestsCore(ctx context.Context, results []TestResult, port i
 				return
 			default:
 			}
-			speedMB, speedErr := runWindowedSpeedTest(ctx, results[idx].IP, port, customURL)
+			speedMB, speedErr := runWindowedSpeedTest(ctx, results[idx].IP, port, customURL, downloadCapBytes)
 			if ctx.Err() != nil {
 				return
 			}
@@ -285,7 +288,7 @@ finished:
 	return results, qualified
 }
 
-func runOfficialSpeedBatch(ctx context.Context, session *appSession, port int, customURL string, speedLimit int, speedMin float64, maxWorkers int, fallbackResults []TestResult, skipTested bool) {
+func runOfficialSpeedBatch(ctx context.Context, session *appSession, port int, customURL string, speedLimit int, speedMin float64, maxWorkers int, fallbackResults []TestResult, skipTested bool, downloadCapBytes int64) {
 	if port <= 0 {
 		port = 443
 	}
@@ -332,7 +335,7 @@ func runOfficialSpeedBatch(ctx context.Context, session *appSession, port int, c
 	session.sendWSMessage("log", fmt.Sprintf("开始测速：%d 条记录，并发数=%d，目标上限=%d，测速阈值=%.2fMB/s", len(results), maxWorkers, speedLimit, speedMin))
 	session.sendWSMessage("official_speed_progress", map[string]interface{}{"current": 0, "total": len(results), "qualified": 0, "limit": speedLimit})
 	rateLimited := false
-	updated, qualified := runOfficialSpeedTestsCore(ctx, results, port, speedLimit, speedMin, customURL, maxWorkers, func(current, total, qualified int, result TestResult) {
+	updated, qualified := runOfficialSpeedTestsCore(ctx, results, port, speedLimit, speedMin, customURL, maxWorkers, downloadCapBytes, func(current, total, qualified int, result TestResult) {
 		session.sendWSMessage("speed_test_result", map[string]string{"ip": result.IP, "speed": result.Speed})
 		session.sendWSMessage("official_speed_progress", map[string]interface{}{"current": current, "total": total, "qualified": qualified, "limit": speedLimit})
 	}, func() {

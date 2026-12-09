@@ -20,6 +20,7 @@ type startTaskRequest struct {
 	OfficialSpeedMin   float64 `json:"officialSpeedMin"`
 	OfficialSpeedLimit int     `json:"officialSpeedLimit"`
 	OfficialSpeedWorkers int   `json:"officialSpeedWorkers"`
+	DownloadCapBytes int64 `json:"downloadCapBytes"`
 }
 
 type startTestRequest struct {
@@ -33,6 +34,7 @@ type startSpeedTestRequest struct {
 	IP   string `json:"ip"`
 	Port int    `json:"port"`
 	URL  string `json:"url"`
+	DownloadCapBytes int64 `json:"downloadCapBytes"`
 }
 
 type startOfficialSpeedBatchRequest struct {
@@ -43,6 +45,7 @@ type startOfficialSpeedBatchRequest struct {
 	SpeedTest  int          `json:"speedTest"`
 	Results    []TestResult `json:"results"`
 	SkipTested bool         `json:"skipTested"`
+	DownloadCapBytes int64 `json:"downloadCapBytes"`
 }
 
 type startNSBTaskRequest struct {
@@ -63,6 +66,7 @@ type startNSBTaskRequest struct {
 	Compact      bool    `json:"compact"`
 	ScanMode     string  `json:"scanMode"`
 	RelinkHost   string  `json:"relinkHost"`
+	DownloadCapBytes int64 `json:"downloadCapBytes"`
 }
 
 type startNSBReallinkRequest struct {
@@ -76,6 +80,7 @@ type startNSBReallinkRequest struct {
 	SpeedLimit int              `json:"speedLimit"`
 	Compact    bool             `json:"compact"`
 	ScanMode   string           `json:"scanMode"`
+	DownloadCapBytes int64 `json:"downloadCapBytes"`
 }
 
 type startNSBSpeedBatchRequest struct {
@@ -87,6 +92,7 @@ type startNSBSpeedBatchRequest struct {
 	SpeedLimit int              `json:"speedLimit"`
 	SkipTested bool             `json:"skipTested"`
 	Compact    bool             `json:"compact"`
+	DownloadCapBytes int64 `json:"downloadCapBytes"`
 }
 
 

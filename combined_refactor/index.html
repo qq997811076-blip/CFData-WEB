@@ -1806,6 +1806,16 @@
                     </div>
                 </div>
                 <div class="option-item full-width">
+                    <span class="label" title="限制每个 IP 单次下载测速的数据量">📦 下载上限</span>
+                    <div class="field-with-action" style="max-width:320px;">
+                        <label style="display:flex;align-items:center;gap:6px;white-space:nowrap;color:var(--text-main);font-size:13px;margin:0;">
+                            <input id="officialDownloadCapEnabled" type="checkbox" checked onchange="saveDownloadCapSettings()" style="width:16px;min-height:16px;margin:0;">启用
+                        </label>
+                        <input id="officialDownloadCapMiB" type="number" min="0.01" max="1000000" step="0.1" value="5" placeholder="5" onchange="saveDownloadCapSettings()" style="max-width:110px;">
+                        <span style="font-size:12px;color:var(--text-secondary);white-space:nowrap;">MiB / 每个 IP</span>
+                    </div>
+                </div>
+                <div class="option-item full-width">
                     <span class="label">🧹 精简地址库</span>
                     <div class="field-with-action">
                         <input id="compactIPv4Hint" type="text" value="按 /24 子网探测 TCP:80 连通性，仅保留活跃子网并覆盖 ips-v4.txt"
@@ -1933,6 +1943,16 @@
                             placeholder="speed.okl.abrdns.com" oninput="markSpeedUrlCustom('nsbSpeedUrlPreset')">
                         <button class="mini-action-btn" title="恢复自动选择测速网站"
                             onclick="resetDefaultSpeedUrl('nsbSpeedUrl', 'nsbSpeedUrlPreset')">↺</button>
+                    </div>
+                </div>
+                <div class="option-item full-width">
+                    <span class="label" title="限制每个 IP 单次下载测速的数据量">📦 下载上限</span>
+                    <div class="field-with-action" style="max-width:320px;">
+                        <label style="display:flex;align-items:center;gap:6px;white-space:nowrap;color:var(--text-main);font-size:13px;margin:0;">
+                            <input id="nsbDownloadCapEnabled" type="checkbox" checked onchange="saveDownloadCapSettings()" style="width:16px;min-height:16px;margin:0;">启用
+                        </label>
+                        <input id="nsbDownloadCapMiB" type="number" min="0.01" max="1000000" step="0.1" value="5" placeholder="5" onchange="saveDownloadCapSettings()" style="max-width:110px;">
+                        <span style="font-size:12px;color:var(--text-secondary);white-space:nowrap;">MiB / 每个 IP</span>
                     </div>
                 </div>
                 <div class="option-item full-width">
@@ -2928,6 +2948,37 @@
             setTimeout(() => document.body.classList.remove('no-transition'), 500);
         }
 
+        function getDownloadCapBytes(mode) {
+            const enabled = !!document.getElementById(mode + 'DownloadCapEnabled')?.checked;
+            if (!enabled) return 0;
+            const value = Number(document.getElementById(mode + 'DownloadCapMiB')?.value);
+            if (!Number.isFinite(value) || value <= 0 || value > 1000000) {
+                showNoticeCard((mode === 'official' ? '官方优选' : '非标优选') + '下载上限必须大于 0 且不超过 1000000 MiB');
+                return null;
+            }
+            return Math.floor(value * 1024 * 1024);
+        }
+        function saveDownloadCapSettings() {
+            const settings = {};
+            ['official', 'nsb'].forEach((mode) => settings[mode] = {
+                enabled: !!document.getElementById(mode + 'DownloadCapEnabled')?.checked,
+                mib: document.getElementById(mode + 'DownloadCapMiB')?.value || '5'
+            });
+            try { localStorage.setItem('cfdata-download-caps', JSON.stringify(settings)); } catch (_) {}
+        }
+        function initializeDownloadCapSettings() {
+            try {
+                const settings = JSON.parse(localStorage.getItem('cfdata-download-caps') || '{}');
+                ['official', 'nsb'].forEach((mode) => {
+                    const saved = settings[mode] || {};
+                    const enabled = document.getElementById(mode + 'DownloadCapEnabled');
+                    const mib = document.getElementById(mode + 'DownloadCapMiB');
+                    if (enabled && typeof saved.enabled === 'boolean') enabled.checked = saved.enabled;
+                    if (mib && saved.mib !== undefined) mib.value = saved.mib;
+                });
+            } catch (_) {}
+        }
+
         function readFormValues() {
             function val(id) {
                 const el = document.getElementById(id);
@@ -2950,6 +3001,8 @@
                     autoSpeed: selVal('officialAutoSpeed'),
                     targetDC: val('officialTargetDC'),
                     speedUrl: resolveSpeedTestUrl('officialSpeedUrl', 'officialSpeedUrlPreset'),
+                    downloadCapEnabled: !!document.getElementById('officialDownloadCapEnabled')?.checked,
+                    downloadCapMiB: val('officialDownloadCapMiB'),
                 },
                 nsb: {
                     scanMode: selVal('nsbScanMode'),
@@ -2966,6 +3019,8 @@
                     compactView: selVal('nsbCompactView'),
                     outFile: val('nsbOutFile'),
                     speedUrl: resolveSpeedTestUrl('nsbSpeedUrl', 'nsbSpeedUrlPreset'),
+                    downloadCapEnabled: !!document.getElementById('nsbDownloadCapEnabled')?.checked,
+                    downloadCapMiB: val('nsbDownloadCapMiB'),
                     sourceUrl: val('nsbSourceUrl'),
                     useFileSource: !!document.getElementById('nsbUseFileSource')?.checked,
                     useUrlSource: !!document.getElementById('nsbUseUrlSource')?.checked,
@@ -2990,6 +3045,8 @@
             setValue('officialDelay', o.delay);
             setValue('officialSpeedMin', o.speedMin);
             setValue('officialSpeedLimit', o.speedLimit);
+            if (typeof o.downloadCapEnabled === 'boolean') document.getElementById('officialDownloadCapEnabled').checked = o.downloadCapEnabled;
+            setValue('officialDownloadCapMiB', o.downloadCapMiB);
             setValue('officialSpeedTest', o.speedTest);
             setValue('officialAutoSpeed', o.autoSpeed);
             setValue('officialTargetDC', o.targetDC);
@@ -3000,6 +3057,8 @@
             setValue('nsbFallbackPort', n.fallbackPort);
             setValue('nsbSpeedMin', n.speedMin);
             setValue('nsbSpeedLimit', n.speedLimit);
+            if (typeof n.downloadCapEnabled === 'boolean') document.getElementById('nsbDownloadCapEnabled').checked = n.downloadCapEnabled;
+            setValue('nsbDownloadCapMiB', n.downloadCapMiB);
             setValue('nsbSpeedTest', n.speedTest);
             setValue('nsbEnableSpeed', n.enableSpeed);
             setValue('nsbTargetDC', n.targetDC);
@@ -3946,6 +4005,8 @@
             }
             showConfirmCard(`确认开始链路复验？将对 ${rows.length} 个候选进行真实链路验证（TCP+TLS+HTTP），不可用的候选将从结果中剔除。`, () => {
                 const speedCfg = syncNSBSpeedConfigState();
+                const downloadCapBytes = getDownloadCapBytes('nsb');
+                if (downloadCapBytes === null) return;
                 const outFile = document.getElementById('nsbOutFile')?.value.trim() || 'ip.csv';
                 nsbReallinkRunning = true;
                 isTaskRunning = true;
@@ -3967,6 +4028,7 @@
                     speedLimit: speedCfg.speedLimit,
                     compact: nsbCompactView,
                     scanMode: getScanMode(),
+                    downloadCapBytes,
                 } })) {
                     nsbReallinkRunning = false;
                     isTaskRunning = false;
@@ -4605,7 +4667,9 @@
             currentSpeedTestingIP = ip;
             const port = parseInt(document.getElementById('officialTestPort').value);
             const customUrl = resolveSpeedTestUrl('officialSpeedUrl', 'officialSpeedUrlPreset');
-            if (!wsSend({ type: 'start_speed_test', data: { ip, port, url: customUrl } })) {
+            const downloadCapBytes = getDownloadCapBytes('official');
+            if (downloadCapBytes === null) return;
+            if (!wsSend({ type: 'start_speed_test', data: { ip, port, url: customUrl, downloadCapBytes } })) {
                 if (speedVal) speedVal.textContent = '连接未就绪';
                 if (btn) {
                     btn.textContent = '重新测速';
@@ -4695,6 +4759,8 @@
                 return false;
             }
             const cfg = syncOfficialSpeedConfigState();
+            const downloadCapBytes = getDownloadCapBytes('official');
+            if (downloadCapBytes === null) return false;
             if (cfg.speedLimit <= 0) {
                 if (!auto) showNoticeCard('测速结果上限必须大于 0');
                 else log('官方自动测速已跳过：测速结果上限为 0');
@@ -4717,7 +4783,7 @@
             resetProgress();
             progressBox.style.display = 'block';
             updateBatchSpeedButton();
-            if (!wsSend({ type: 'start_official_speed_batch', data: { ...cfg, skipTested: continued } })) {
+            if (!wsSend({ type: 'start_official_speed_batch', data: { ...cfg, downloadCapBytes, skipTested: continued } })) {
                 officialBatchSpeedRunning = false;
                 finishRunningTask('✨ 开始扫描与测试');
                 updateBatchSpeedButton();
@@ -4744,6 +4810,8 @@
                 return false;
             }
             const cfg = syncNSBSpeedConfigState();
+            const downloadCapBytes = getDownloadCapBytes('nsb');
+            if (downloadCapBytes === null) return false;
             if (cfg.speedTest <= 0) {
                 showNoticeCard('测速线程必须大于 0');
                 return false;
@@ -4768,7 +4836,7 @@
             resetProgress();
             progressBox.style.display = 'block';
             updateNSBSpeedButtons();
-            if (!wsSend({ type: 'start_nsb_speed_batch', data: { results: rows, speedTest: cfg.speedTest, speedURL: cfg.speedURL, enableTLS: cfg.enableTLS, speedMin: cfg.speedMin, speedLimit: cfg.speedLimit, skipTested: continued, compact: nsbCompactView } })) {
+            if (!wsSend({ type: 'start_nsb_speed_batch', data: { results: rows, speedTest: cfg.speedTest, speedURL: cfg.speedURL, enableTLS: cfg.enableTLS, speedMin: cfg.speedMin, speedLimit: cfg.speedLimit, skipTested: continued, compact: nsbCompactView, downloadCapBytes } })) {
                 nsbBatchSpeedRunning = false;
                 finishRunningTask('✨ 开始扫描与测试');
                 updateNSBSpeedButtons();
@@ -4876,6 +4944,8 @@
             const threads = parseInt(document.getElementById('officialThreads').value) || 100;
             const port = parseInt(document.getElementById('officialTestPort').value) || 443;
             const delay = parseInt(document.getElementById('officialDelay').value) || 0;
+            const downloadCapBytes = getDownloadCapBytes('official');
+            if (downloadCapBytes === null) return;
             const officialSpeedConfig = syncOfficialSpeedConfigState();
             const autoSpeed = String(document.getElementById('officialAutoSpeed')?.value || 'off').toLowerCase() === 'on';
             officialSpeedEnabledForResults = autoSpeed && officialSpeedConfig.speedLimit > 0;
@@ -4925,6 +4995,7 @@
                 officialSpeedMin: officialSpeedConfig.speedMin,
                 officialSpeedLimit: officialSpeedConfig.speedLimit,
                 officialSpeedWorkers: officialSpeedConfig.speedTest,
+                downloadCapBytes,
             } })) {
                 officialAutoSpeedPending = false;
                 officialAutoStage = '';
@@ -4982,6 +5053,8 @@
                 return;
             }
 
+            const downloadCapBytes = getDownloadCapBytes('nsb');
+            if (downloadCapBytes === null) return;
             const maxThreads = parseInt(document.getElementById('nsbThreads').value) || 100;
             const fallbackPort = parseInt(document.getElementById('nsbFallbackPort').value) || 0;
             const speedEnabled = String(document.getElementById('nsbEnableSpeed').value || 'off').toLowerCase() === 'on';
@@ -5073,6 +5146,7 @@
                     compact,
                     scanMode: getScanMode(),
                     relinkHost,
+                    downloadCapBytes,
                 }
             })) {
                 finishRunningTask('✨ 开始扫描与测试');
@@ -6566,7 +6640,8 @@
         }
 
         window.addEventListener('DOMContentLoaded', async () => {
-            connect();
+            initializeDownloadCapSettings();
+        connect();
             localStorage.removeItem('cfdata-edgetunnel-accounts');
             initializeUI();
             await restoreGitHubConfigDraft();

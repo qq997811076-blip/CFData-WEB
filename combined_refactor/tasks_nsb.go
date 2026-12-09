@@ -513,7 +513,7 @@ func runNSBScanWorkers(ctx context.Context, total, maxWorkers, resultLimit int, 
 	return wasCanceled || ctx.Err() != nil
 }
 
-func runNSBDownloadSpeed(ctx context.Context, ip string, port int, enableTLS bool, testURL string) (float64, string) {
+func runNSBDownloadSpeed(ctx context.Context, ip string, port int, enableTLS bool, testURL string, downloadCapBytes int64) (float64, string) {
 	const speedWindow = 2 * time.Second
 	const speedContinueWindow = 4 * time.Second
 	const speedMaxBytes = 200 * 1024 * 1024
@@ -551,6 +551,7 @@ func runNSBDownloadSpeed(ctx context.Context, ip string, port int, enableTLS boo
 	req.Host = parsedURL.Host
 	req.Header.Set("User-Agent", "Mozilla/5.0")
 	req.Header.Set("Accept-Encoding", "identity")
+	if downloadCapBytes > 0 { req.Header.Set("Range", fmt.Sprintf("bytes=0-%d", downloadCapBytes-1)) }
 
 	resp, err := client.Do(req)
 	if err != nil {
@@ -570,10 +571,13 @@ func runNSBDownloadSpeed(ctx context.Context, ip string, port int, enableTLS boo
 	}
 	chunks := make(chan readChunk, 16)
 	readerDone := make(chan struct{})
+	effectiveMaxBytes := speedMaxBytes
+	if downloadCapBytes > 0 { effectiveMaxBytes = downloadCapBytes }
+	var speedReader io.Reader = io.LimitReader(resp.Body, effectiveMaxBytes)
 	safeGo("nsb-speed-reader", nil, func() {
 		defer close(readerDone)
 		for {
-			n, err := resp.Body.Read(buf)
+			n, err := speedReader.Read(buf)
 			select {
 			case chunks <- readChunk{n: n, err: err}:
 			case <-speedCtx.Done():
@@ -619,7 +623,7 @@ func runNSBDownloadSpeed(ctx context.Context, ip string, port int, enableTLS boo
 		case chunk := <-chunks:
 			if chunk.n > 0 {
 				written += int64(chunk.n)
-				if written >= speedMaxBytes {
+				if written >= effectiveMaxBytes {
 					cancel()
 					resp.Body.Close()
 					<-readerDone
@@ -648,7 +652,7 @@ done:
 	return speedMB, ""
 }
 
-func runNSBTask(ctx context.Context, session *appSession, fileName, fileContent, outFile string, maxThreads, fallbackPort, speedTest int, speedURL string, enableTLS bool, delay int, resultLimit int, targetDC string, speedMin float64, speedLimit int, compact bool, scanMode string, reallinkHost string) {
+func runNSBTask(ctx context.Context, session *appSession, fileName, fileContent, outFile string, maxThreads, fallbackPort, speedTest int, speedURL string, enableTLS bool, delay int, resultLimit int, targetDC string, speedMin float64, speedLimit int, compact bool, scanMode string, reallinkHost string, downloadCapBytes int64) {
 	session.sendWSMessage("log", fmt.Sprintf("开始非标优选：%s", fileName))
 
 	tmpFile, err := os.CreateTemp(".", "cfdata-nsb-*.txt")
@@ -873,7 +877,7 @@ func runNSBTask(ctx context.Context, session *appSession, fileName, fileContent,
 			}
 		}, func(idx int) (float64, string) {
 			res := &nsbResults[idx]
-			return runNSBDownloadSpeed(ctx, res.ipAddr, res.port, enableTLS, speedURL)
+			return runNSBDownloadSpeed(ctx, res.ipAddr, res.port, enableTLS, speedURL, downloadCapBytes)
 		})
 		if speedCanceled || ctx.Err() != nil {
 			return
@@ -1034,7 +1038,7 @@ func runNSBReallinkFilter(ctx context.Context, session *appSession, results []ip
 	return kept, len(kept), removed
 }
 
-func runNSBReallinkTask(ctx context.Context, session *appSession, rows []nsbScanMessage, reallinkHost string, speedTest int, speedURL string, enableTLS bool, speedMin float64, speedLimit int, compact bool, scanMode string, outFile string) {
+func runNSBReallinkTask(ctx context.Context, session *appSession, rows []nsbScanMessage, reallinkHost string, speedTest int, speedURL string, enableTLS bool, speedMin float64, speedLimit int, compact bool, scanMode string, outFile string, downloadCapBytes int64) {
 	reallinkHost = strings.TrimSpace(reallinkHost)
 	if reallinkHost == "" {
 		session.sendWSMessage("error", "链路复验未配置探针域名（relinkhost）")
@@ -1124,7 +1128,7 @@ func runNSBReallinkTask(ctx context.Context, session *appSession, rows []nsbScan
 	session.sendWSMessage("log", fmt.Sprintf("链路复验完成，结果文件: %s", outFile))
 }
 
-func runNSBSpeedBatch(ctx context.Context, session *appSession, rows []nsbScanMessage, maxWorkers int, speedURL string, enableTLS bool, speedMin float64, speedLimit int, skipTested bool, compact bool) {
+func runNSBSpeedBatch(ctx context.Context, session *appSession, rows []nsbScanMessage, maxWorkers int, speedURL string, enableTLS bool, speedMin float64, speedLimit int, skipTested bool, compact bool, downloadCapBytes int64) {
 	if speedLimit <= 0 {
 		session.sendWSMessage("log", "非标批量测速已关闭（测速上限 0）")
 		session.sendWSMessage("nsb_speed_complete", map[string]interface{}{"qualified": 0, "limit": speedLimit})
