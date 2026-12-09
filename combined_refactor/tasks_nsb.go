@@ -571,7 +571,7 @@ func runNSBDownloadSpeed(ctx context.Context, ip string, port int, enableTLS boo
 	}
 	chunks := make(chan readChunk, 16)
 	readerDone := make(chan struct{})
-	effectiveMaxBytes := speedMaxBytes
+	effectiveMaxBytes := int64(speedMaxBytes)
 	if downloadCapBytes > 0 { effectiveMaxBytes = downloadCapBytes }
 	var speedReader io.Reader = io.LimitReader(resp.Body, effectiveMaxBytes)
 	safeGo("nsb-speed-reader", nil, func() {
