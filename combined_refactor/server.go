@@ -195,7 +195,7 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 			if params.Port <= 0 {
 				params.Port = 443
 			}
-			session.startTaskNamed("单 IP 测速", "official", map[string]interface{}{"ip": params.IP, "port": params.Port, "url": params.URL}, func(ctx context.Context, session *appSession) {
+			session.startTaskNamed("单 IP 测速", "official", map[string]interface{}{"ip": params.IP, "port": params.Port, "url": params.URL, "downloadCapBytes": params.DownloadCapBytes}, func(ctx context.Context, session *appSession) {
 				runSpeedTest(ctx, session, params.IP, params.Port, params.URL, params.DownloadCapBytes)
 			})
 		},
@@ -323,7 +323,7 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 			if scanMode == "" {
 				scanMode = scanModeTCPing
 			}
-			session.startTaskNamed("链路复验", "nsb", map[string]interface{}{"outFile": params.OutFile, "speedTest": params.SpeedTest, "speedLimit": params.SpeedLimit}, func(ctx context.Context, session *appSession) {
+			session.startTaskNamed("链路复验", "nsb", map[string]interface{}{"outFile": params.OutFile, "speedTest": params.SpeedTest, "speedLimit": params.SpeedLimit, "downloadCapBytes": params.DownloadCapBytes}, func(ctx context.Context, session *appSession) {
 				runNSBReallinkTask(ctx, session, params.Results, params.RelinkHost, params.SpeedTest, params.SpeedURL, params.EnableTLS, params.SpeedMin, params.SpeedLimit, params.Compact, scanMode, params.OutFile, params.DownloadCapBytes)
 			})
 		},
