@@ -1083,7 +1083,7 @@ func runNSBReallinkTask(ctx context.Context, session *appSession, rows []nsbScan
 			session.sendWSMessage("nsb_scan_result", res.toNSBLiveMessage(res.speedText, compact))
 		}, func(idx int) (float64, string) {
 			res := &results[idx]
-			return runNSBDownloadSpeed(ctx, res.ipAddr, res.port, enableTLS, speedURL)
+			return runNSBDownloadSpeed(ctx, res.ipAddr, res.port, enableTLS, speedURL, downloadCapBytes)
 		})
 		if speedCanceled || ctx.Err() != nil {
 			return
@@ -1173,7 +1173,7 @@ func runNSBSpeedBatch(ctx context.Context, session *appSession, rows []nsbScanMe
 		session.sendWSMessage("nsb_scan_result", res.toNSBLiveMessage(res.speedText, compact))
 	}, func(idx int) (float64, string) {
 		res := &results[idx]
-		return runNSBDownloadSpeed(ctx, res.ipAddr, res.port, enableTLS, speedURL)
+		return runNSBDownloadSpeed(ctx, res.ipAddr, res.port, enableTLS, speedURL, downloadCapBytes)
 	})
 
 	qualifiedCount := 0
