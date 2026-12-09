@@ -3084,6 +3084,7 @@
             updateOfficialAutoSpeedControls();
             updateNSBSpeedControls();
             updateNSBCompactToggle();
+            saveDownloadCapSettings();
         }
 
         function saveConfigToLS() {
@@ -4655,6 +4656,8 @@
                 log(`已有测速任务进行中: ${currentSpeedTestingIP}`);
                 return;
             }
+            const downloadCapBytes = getDownloadCapBytes('official');
+            if (downloadCapBytes === null) return;
 
             const id = `btn-speed-${ip.replace(/[:.]/g, '_')}`;
             const btn = document.getElementById(id);
@@ -4667,8 +4670,6 @@
             currentSpeedTestingIP = ip;
             const port = parseInt(document.getElementById('officialTestPort').value);
             const customUrl = resolveSpeedTestUrl('officialSpeedUrl', 'officialSpeedUrlPreset');
-            const downloadCapBytes = getDownloadCapBytes('official');
-            if (downloadCapBytes === null) return;
             if (!wsSend({ type: 'start_speed_test', data: { ip, port, url: customUrl, downloadCapBytes } })) {
                 if (speedVal) speedVal.textContent = '连接未就绪';
                 if (btn) {
